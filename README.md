@@ -409,8 +409,11 @@ var transactions = await gateway.ListCorporateTransactionsAsync(
 
 if (transactions.Transactions.Count > 0)
 {
-    await gateway.GetCorporateTransactionAsync(
-        transactions.Transactions[0].TransactionId);
+    var id = transactions.Transactions[0].TransactionId;
+    await gateway.GetCorporateTransactionAsync(id);
+
+    // Sectioned, display-ready details (title, amounts, fee, processing status, sections of fields).
+    var details = await gateway.GetCorporateTransactionDetailsAsync(id, acceptLanguage: "en-US");
 }
 ```
 
@@ -437,6 +440,118 @@ var exchange = await gateway.MakeCorporateExchangeAsync(new MakeCorporateExchang
 // exchange.Id
 ```
 
+### Corporate Transfers
+
+Interbank transfers (SEPA, SWIFT, RTGS, XBS) are created first, then placed with a one-time code.
+Internal transfers (same currency, within HashBank) move money in one call, also with a one-time code.
+Each money-moving call takes an optional `idempotencyKey`: pass the same key when you retry a request,
+so a retry never creates a second transfer. The one-time code call and the transfer need different keys.
+
+```csharp
+// 1. Price it and see which channels are available.
+var calc = await gateway.CalculateCorporateTransferAsync(new CalculateCorporateTransferRequest
+{
+    AccountNumber    = "DE89...",
+    CountryCodeShort = "DE",
+    FromCurrency     = "EUR",
+    ToCurrency       = "EUR",
+    FromAmount       = 250m,
+    TransferType     = CorporateTransferType.B2B,
+    Channel          = CorporateTransferChannel.Sepa,
+});
+
+// 2. Create the order (also: CreateCorporateSwiftTransferAsync / Rtgs / Xbs).
+var fee = calc.Fees[0];
+var order = await gateway.CreateCorporateSepaTransferAsync(new CreateCorporateTransferRequest
+{
+    TransferType          = CorporateTransferType.B2B,
+    AmountType            = CorporateTransferAmountType.Sender,
+    CountryCodeShort      = "DE",
+    SenderAccountNumber   = "GE00...",
+    SenderCurrency        = "EUR",
+    SenderAmount          = 250m,
+    RecipientCurrency     = "EUR",
+    RecipientAmount       = fee.RecipientAmount,
+    PaymentAmount         = fee.PaymentAmount,
+    TotalAmount           = fee.TotalAmount,
+    Rate                  = calc.Rate,
+    Fee                   = fee.FeeAmount,
+    FeeType               = fee.Type,
+    OrderPurposeOfPayment = "Invoice 42",
+    Recipient = new CorporateTransferRecipient { Iban = "DE89...", OrganizationName = "ACME GmbH" },
+}, idempotencyKey: orderKey);
+
+// 3. Send a one-time code, then place the order with it.
+var otp = await gateway.SendCorporateTransferOtpAsync();   // otp.PhoneMask, otp.ExpiresInSeconds
+var placed = await gateway.PlaceCorporateTransferAsync(order.Id,
+    new PlaceCorporateTransferRequest { Otp = codeFromUser }, idempotencyKey: placeKey);
+
+// Internal transfer within HashBank (same currency).
+await gateway.SendCorporateTransferOtpAsync();
+var internalTransfer = await gateway.MakeCorporateInternalTransferAsync(new MakeCorporateInternalTransferRequest
+{
+    FromAccountNumber = "GE00...",
+    ToAccountNumber   = "GE00...",
+    Currency          = "GEL",
+    Amount            = 100m,
+    Description       = "Payment",
+    BeneficiaryName   = "Beneficiary LLC",
+    Otp               = codeFromUser,
+}, idempotencyKey: transferKey);
+// internalTransfer.TransactionId (may be null until posted), internalTransfer.LongOpId
+```
+
+Other calls: `GetCorporateTransferAsync`, `LookupCorporateBeneficiaryAsync(iban)`,
+`GetCorporateTransferAttachmentsAsync`, `AddCorporateTransferAttachmentsAsync`.
+A 503 from `MakeCorporateInternalTransferAsync` means the code was already spent: check the transfer
+status before retrying with a new code.
+
+### Embedded Transfers
+
+```csharp
+var transfer = await gateway.CreateEmbeddedRtgsTransferAsync(new CreateEmbeddedTransferRequest
+{
+    ExternalReferenceId = "your-ref-001",
+    SenderAccountNumber = "GE00...",
+    SenderCurrency      = "GEL",
+    SenderAmount        = 100m,
+    RecipientCurrency   = "GEL",
+    RecipientAmount     = 100m,
+    Recipient = new EmbeddedTransferRecipient { Iban = "GE00...", FirstName = "Nino", LastName = "Beridze" },
+}, idempotencyKey: transferKey);
+
+var byId  = await gateway.GetEmbeddedTransferAsync(transfer.Id);
+var byRef = await gateway.GetEmbeddedTransferByExternalReferenceAsync("your-ref-001");
+// byRef.Status: Accepted, PendingApproval, SentToAts, Completed, Rejected
+```
+
+### Payments
+
+Payments endpoints use camelCase JSON and a `{ success, data, errorMessage, errorCode }` envelope.
+The SDK unwraps `data` and returns it directly.
+
+```csharp
+var estimate = await gateway.EstimatePaymentTransferAsync(new EstimateTransferRequest
+{
+    DestinationChannel = "destination-channel",
+    Amount             = 50m,
+    Currency           = "USD",
+    SourceUser         = new PaymentUserInfoModel { IdentifierType = PaymentIdentifierType.Iban, Identifier = "GE00..." },
+    DestinationUser    = new PaymentUserInfoModel { IdentifierType = PaymentIdentifierType.Username, Identifier = "user" },
+});
+
+var submitted = await gateway.SubmitPaymentTransferAsync(new SubmitTransferRequest
+{
+    EstimateId         = estimate.EstimateId,
+    ExternalTransferId = "your-transfer-001",
+}, idempotencyKey: transferKey);
+
+var transfer  = await gateway.GetPaymentTransferAsync(submitted.TransferId);
+var list      = await gateway.ListPaymentTransfersAsync(status: PaymentTransferStatus.Completed);
+var balances  = await gateway.GetPaymentBalancesAsync(relatedChannelId);
+var statement = await gateway.ListPaymentCoreTransactionsAsync("channel-name", "USD", "GE00...");
+```
+
 ### Error Handling
 
 Non-success responses throw `GatewayApiException` and keep the raw Gateway response:
@@ -450,6 +565,7 @@ catch (GatewayApiException ex)
 {
     Console.WriteLine(ex.StatusCode);
     Console.WriteLine(ex.ResponseBody);
+    Console.WriteLine(ex.Detail); // underlying cause; only filled outside Production
 }
 ```
 
@@ -582,6 +698,23 @@ hash-baas-gateway-dotnet-sdk/
 - Do not reuse demo keys in production.
 
 ## Changelog
+
+### 2.1.0
+
+- Added corporate transfers: `CalculateCorporateTransferAsync`, `CreateCorporate{Sepa,Swift,Rtgs,Xbs}TransferAsync`,
+  `GetCorporateTransferAsync`, `PlaceCorporateTransferAsync`, `SendCorporateTransferOtpAsync`,
+  `MakeCorporateInternalTransferAsync`, `LookupCorporateBeneficiaryAsync`, and transfer attachments.
+- Added `GetCorporateTransactionDetailsAsync` (`GET /v1/corporate/transactions/{id}/details`).
+- Added embedded transfers: `CreateEmbeddedRtgsTransferAsync`, `GetEmbeddedTransferAsync`,
+  `GetEmbeddedTransferByExternalReferenceAsync`.
+- Added payments: estimate, submit, get by id / external id, list, balances and core transactions.
+- Optional `idempotencyKey` on money-moving calls, so retries reuse the same key.
+- Person: `IpAddressCountryCode` on create, update and response; `VerificationStatus`,
+  `VerificationStatusReason` and `CoreStatus` on the response.
+- Card: `ClosedAt` on the card response.
+- `GatewayApiException.Detail` exposes the error body's `detail` field.
+- Deprecated: `CountryOnboardingRequirementModel.CanSubmitPerson` (no longer returned) and
+  `PinKeyRequestModel.ChannelId` (ignored by the Gateway). Both are marked `[Obsolete]` and no longer sent.
 
 ### 2.0.0
 

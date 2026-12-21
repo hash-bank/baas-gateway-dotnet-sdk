@@ -24,6 +24,8 @@ public sealed class CountryOnboardingRequirementModel
     public string? CountryCode { get; set; }
     public string? Name { get; set; }
     public bool IsCountryServed { get; set; }
+    [Obsolete("Removed by the Gateway; no longer returned and always false.")]
+    [JsonIgnore]
     public bool CanSubmitPerson { get; set; }
     public string? RiskGroupCode { get; set; }
     public bool IsHighRisk { get; set; }
@@ -163,6 +165,8 @@ public class CreatePersonModel
     public string? PreferredLanguageCode { get; set; }
     public string? LoyaltyNumber { get; set; }
     public string? IpAddress { get; set; }
+    /// <summary>ISO 3166-1 alpha-2 country of <see cref="IpAddress"/>.</summary>
+    public string? IpAddressCountryCode { get; set; }
     public string? LastVerificationDate { get; set; }
 }
 
@@ -220,6 +224,8 @@ public class UpdatePersonModel
     public string? PreferredLanguageCode { get; set; }
     public string? LoyaltyNumber { get; set; }
     public string? IpAddress { get; set; }
+    /// <summary>ISO 3166-1 alpha-2 country of <see cref="IpAddress"/>.</summary>
+    public string? IpAddressCountryCode { get; set; }
     public string? LastVerificationDate { get; set; }
 }
 
@@ -263,6 +269,9 @@ public class PersonResponseModel : UpdatePersonModel
     public long[]? AppliedTermIds { get; set; }
     public PersonStatus? Status { get; set; }
     public KycStatus? KycStatus { get; set; }
+    public VerificationStatus? VerificationStatus { get; set; }
+    public VerificationStatusReason? VerificationStatusReason { get; set; }
+    public CoreStatus? CoreStatus { get; set; }
     public string? CreatedAt { get; set; }
     public string? UpdatedAt { get; set; }
 }
@@ -461,6 +470,8 @@ public sealed class GeneratePinKeyRequest
 
 public sealed class PinKeyRequestModel
 {
+    [Obsolete("Ignored by the Gateway; the PIN channel is resolved from your product.")]
+    [JsonIgnore]
     public string? ChannelId { get; set; }
     public string? Language { get; set; }
     public string? DeviceId { get; set; }
@@ -517,6 +528,8 @@ public sealed class CardResponseModel
     public CardDeliveryAddress? DeliveryAddress { get; set; }
     public DateTime? DispatchedAt { get; set; }
     public DateTime? ActivatedAt { get; set; }
+    /// <summary>Closure timestamp. Null until the card is Closed.</summary>
+    public DateTime? ClosedAt { get; set; }
     public string? PersonalizationProductCode { get; set; }
     public DateTime CreatedAt { get; set; }
     public string? CreatedBy { get; set; }

@@ -403,25 +403,181 @@ public sealed class HashBaasGatewayClient
         return SendAsync<CorporateConversionQuoteResponse>(HttpMethod.Get, $"v1/corporate/rates{query}", null, ct);
     }
 
+    /// <summary>GET /v1/corporate/transactions/{transaction_id}/details — sectioned, display-ready details of one transaction.</summary>
+    public Task<GetCorporateTransactionDetailsResponse> GetCorporateTransactionDetailsAsync(long transactionId, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<GetCorporateTransactionDetailsResponse>(HttpMethod.Get, $"v1/corporate/transactions/{transactionId}/details", null, ct, Headers(acceptLanguage));
+
+    /// <summary>POST /v1/corporate/transfers/calculate — rate, fees, limits and available channels for an interbank transfer.</summary>
+    public Task<CalculateCorporateTransferResponse> CalculateCorporateTransferAsync(CalculateCorporateTransferRequest request, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<CalculateCorporateTransferResponse>(HttpMethod.Post, "v1/corporate/transfers/calculate", request, ct, Headers(acceptLanguage));
+
+    /// <summary>GET /v1/corporate/transfers/beneficiaries/{iban} — registered holder of a HashBank IBAN.</summary>
+    public Task<CorporateBeneficiaryLookupResponse> LookupCorporateBeneficiaryAsync(string iban, CancellationToken ct = default)
+        => SendAsync<CorporateBeneficiaryLookupResponse>(HttpMethod.Get, $"v1/corporate/transfers/beneficiaries/{Uri.EscapeDataString(iban.Trim())}", null, ct);
+
+    /// <summary>POST /v1/corporate/transfers/sepa — creates a SEPA transfer order (not yet placed).</summary>
+    public Task<CorporateTransferResponse> CreateCorporateSepaTransferAsync(CreateCorporateTransferRequest request, string? idempotencyKey = null, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<CorporateTransferResponse>(HttpMethod.Post, "v1/corporate/transfers/sepa", request, ct, Headers(acceptLanguage, idempotencyKey));
+
+    /// <summary>POST /v1/corporate/transfers/swift — creates a SWIFT transfer order (not yet placed).</summary>
+    public Task<CorporateTransferResponse> CreateCorporateSwiftTransferAsync(CreateCorporateTransferRequest request, string? idempotencyKey = null, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<CorporateTransferResponse>(HttpMethod.Post, "v1/corporate/transfers/swift", request, ct, Headers(acceptLanguage, idempotencyKey));
+
+    /// <summary>POST /v1/corporate/transfers/rtgs — creates a domestic RTGS transfer order (not yet placed).</summary>
+    public Task<CorporateTransferResponse> CreateCorporateRtgsTransferAsync(CreateCorporateTransferRequest request, string? idempotencyKey = null, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<CorporateTransferResponse>(HttpMethod.Post, "v1/corporate/transfers/rtgs", request, ct, Headers(acceptLanguage, idempotencyKey));
+
+    /// <summary>POST /v1/corporate/transfers/xbs — creates a cross-border (XBS) transfer order (not yet placed).</summary>
+    public Task<CorporateTransferResponse> CreateCorporateXbsTransferAsync(CreateCorporateTransferRequest request, string? idempotencyKey = null, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<CorporateTransferResponse>(HttpMethod.Post, "v1/corporate/transfers/xbs", request, ct, Headers(acceptLanguage, idempotencyKey));
+
+    /// <summary>GET /v1/corporate/transfers/{transfer_id} — a transfer order.</summary>
+    public Task<CorporateTransferResponse> GetCorporateTransferAsync(Guid transferId, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<CorporateTransferResponse>(HttpMethod.Get, $"v1/corporate/transfers/{transferId}", null, ct, Headers(acceptLanguage));
+
+    /// <summary>
+    /// POST /v1/corporate/transfers/{transfer_id}/place — places a created order. Pass the one-time
+    /// code from <see cref="SendCorporateTransferOtpAsync"/> in <see cref="PlaceCorporateTransferRequest.Otp"/>.
+    /// </summary>
+    public Task<CorporateTransferResponse> PlaceCorporateTransferAsync(Guid transferId, PlaceCorporateTransferRequest? request = null, string? idempotencyKey = null, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<CorporateTransferResponse>(HttpMethod.Post, $"v1/corporate/transfers/{transferId}/place", request, ct, Headers(acceptLanguage, idempotencyKey));
+
+    /// <summary>GET /v1/corporate/transfers/{transfer_id}/attachments.</summary>
+    public Task<CorporateTransferAttachmentsResponse> GetCorporateTransferAttachmentsAsync(Guid transferId, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<CorporateTransferAttachmentsResponse>(HttpMethod.Get, $"v1/corporate/transfers/{transferId}/attachments", null, ct, Headers(acceptLanguage));
+
+    /// <summary>POST /v1/corporate/transfers/{transfer_id}/attachments — appends attachments to a transfer order.</summary>
+    public Task<CorporateTransferAttachmentsResponse> AddCorporateTransferAttachmentsAsync(Guid transferId, AddCorporateTransferAttachmentsRequest request, string? idempotencyKey = null, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<CorporateTransferAttachmentsResponse>(HttpMethod.Post, $"v1/corporate/transfers/{transferId}/attachments", request, ct, Headers(acceptLanguage, idempotencyKey));
+
+    /// <summary>
+    /// POST /v1/corporate/transfers/otp — sends a one-time code to the customer's registered phone.
+    /// Use it for <see cref="MakeCorporateInternalTransferAsync"/> or <see cref="PlaceCorporateTransferAsync"/>.
+    /// This call and the transfer need different idempotency keys.
+    /// </summary>
+    public Task<SendCorporateTransferOtpResponse> SendCorporateTransferOtpAsync(string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<SendCorporateTransferOtpResponse>(HttpMethod.Post, "v1/corporate/transfers/otp", null, ct, Headers(acceptLanguage));
+
+    /// <summary>
+    /// POST /v1/corporate/transfers/internal — same-currency transfer within HashBank. Requires
+    /// <see cref="MakeCorporateInternalTransferRequest.Otp"/>. On 503 the code is already spent:
+    /// check the transfer status before retrying.
+    /// </summary>
+    public Task<MakeCorporateInternalTransferResponse> MakeCorporateInternalTransferAsync(MakeCorporateInternalTransferRequest request, string? idempotencyKey = null, string? acceptLanguage = null, CancellationToken ct = default)
+        => SendAsync<MakeCorporateInternalTransferResponse>(HttpMethod.Post, "v1/corporate/transfers/internal", request, ct, Headers(acceptLanguage, idempotencyKey));
+
+    /// <summary>POST /v1/embedded/transfers/rtgs — creates an RTGS transfer.</summary>
+    public Task<EmbeddedTransferResponse> CreateEmbeddedRtgsTransferAsync(CreateEmbeddedTransferRequest request, string? idempotencyKey = null, CancellationToken ct = default)
+        => SendAsync<EmbeddedTransferResponse>(HttpMethod.Post, "v1/embedded/transfers/rtgs", request, ct, Headers(null, idempotencyKey));
+
+    /// <summary>GET /v1/embedded/transfers/{transfer_id}.</summary>
+    public Task<EmbeddedTransferResponse> GetEmbeddedTransferAsync(Guid transferId, CancellationToken ct = default)
+        => SendAsync<EmbeddedTransferResponse>(HttpMethod.Get, $"v1/embedded/transfers/{transferId}", null, ct);
+
+    /// <summary>GET /v1/embedded/transfers/by-external/{external_reference_id}.</summary>
+    public Task<EmbeddedTransferResponse> GetEmbeddedTransferByExternalReferenceAsync(string externalReferenceId, CancellationToken ct = default)
+        => SendAsync<EmbeddedTransferResponse>(HttpMethod.Get, $"v1/embedded/transfers/by-external/{Uri.EscapeDataString(externalReferenceId)}", null, ct);
+
+    /// <summary>POST /v1/payments/transfer/estimate — indicative amounts and fee; nothing is moved.</summary>
+    public Task<EstimateTransferResponse> EstimatePaymentTransferAsync(EstimateTransferRequest request, string? idempotencyKey = null, CancellationToken ct = default)
+        => SendPaymentsAsync<EstimateTransferResponse>(HttpMethod.Post, "v1/payments/transfer/estimate", request, idempotencyKey, ct);
+
+    /// <summary>POST /v1/payments/transfer — executes a transfer from an estimate.</summary>
+    public Task<SubmitTransferResponse> SubmitPaymentTransferAsync(SubmitTransferRequest request, string? idempotencyKey = null, CancellationToken ct = default)
+        => SendPaymentsAsync<SubmitTransferResponse>(HttpMethod.Post, "v1/payments/transfer", request, idempotencyKey, ct);
+
+    /// <summary>GET /v1/payments/transfer/by-transferId/{transferId}.</summary>
+    public Task<GetPaymentTransferResponse> GetPaymentTransferAsync(Guid transferId, CancellationToken ct = default)
+        => SendPaymentsAsync<GetPaymentTransferResponse>(HttpMethod.Get, $"v1/payments/transfer/by-transferId/{transferId}", null, null, ct);
+
+    /// <summary>GET /v1/payments/transfer/by-external/{externalTransferId}.</summary>
+    public Task<GetPaymentTransferResponse> GetPaymentTransferByExternalIdAsync(string externalTransferId, CancellationToken ct = default)
+        => SendPaymentsAsync<GetPaymentTransferResponse>(HttpMethod.Get, $"v1/payments/transfer/by-external/{Uri.EscapeDataString(externalTransferId)}", null, null, ct);
+
+    /// <summary>GET /v1/payments/transfer/list. <paramref name="from"/> and <paramref name="to"/> are Unix timestamps.</summary>
+    public Task<ListPaymentTransfersResponse> ListPaymentTransfersAsync(
+        long? from = null,
+        long? to = null,
+        string? currency = null,
+        PaymentTransferStatus? status = null,
+        bool includeOutgoing = true,
+        bool includeIncoming = true,
+        CancellationToken ct = default)
+    {
+        var query = new StringBuilder($"?Out={(includeOutgoing ? "true" : "false")}&In={(includeIncoming ? "true" : "false")}");
+        if (from.HasValue)
+            query.Append("&from=").Append(from.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (to.HasValue)
+            query.Append("&to=").Append(to.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(currency))
+            query.Append("&currency=").Append(Uri.EscapeDataString(currency.Trim().ToUpperInvariant()));
+        if (status.HasValue)
+            query.Append("&status=").Append(status.Value.ToString());
+
+        return SendPaymentsAsync<ListPaymentTransfersResponse>(HttpMethod.Get, $"v1/payments/transfer/list{query}", null, null, ct);
+    }
+
+    /// <summary>GET /v1/payments/channels/balances/with/{relatedChannelId} — main-account balances held with a related channel.</summary>
+    public Task<GetPaymentBalancesResponse> GetPaymentBalancesAsync(Guid relatedChannelId, CancellationToken ct = default)
+        => SendPaymentsAsync<GetPaymentBalancesResponse>(HttpMethod.Get, $"v1/payments/channels/balances/with/{relatedChannelId}", null, null, ct);
+
+    /// <summary>GET /v1/payments/core-transactions — statement transactions of a legal-entity account.</summary>
+    public Task<ListStatementTransactionsResponse> ListPaymentCoreTransactionsAsync(
+        string relatedChannelName,
+        string ccy,
+        string accountNumber,
+        string cultureId = "en-US",
+        int pageNumber = 1,
+        int pageItemsCount = 20,
+        CancellationToken ct = default)
+    {
+        var query = $"?relatedChannelName={Uri.EscapeDataString(relatedChannelName)}"
+                    + $"&ccy={Uri.EscapeDataString(ccy.Trim().ToUpperInvariant())}"
+                    + $"&accountNumber={Uri.EscapeDataString(accountNumber.Trim())}"
+                    + $"&cultureId={Uri.EscapeDataString(cultureId)}"
+                    + $"&pageNumber={pageNumber}&pageItemsCount={pageItemsCount}";
+        return SendPaymentsAsync<ListStatementTransactionsResponse>(HttpMethod.Get, $"v1/payments/core-transactions{query}", null, null, ct);
+    }
+
+    private static Action<HttpRequestMessage> Headers(string? acceptLanguage, string? idempotencyKey = null)
+        => request =>
+        {
+            if (!string.IsNullOrWhiteSpace(acceptLanguage))
+                request.Headers.AcceptLanguage.ParseAdd(acceptLanguage);
+            if (!string.IsNullOrWhiteSpace(idempotencyKey))
+                request.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey);
+        };
+
+    private async Task<T> SendPaymentsAsync<T>(HttpMethod method, string requestUri, object? body, string? idempotencyKey, CancellationToken ct)
+    {
+        var result = await SendAsync<PaymentsResult<T>>(method, requestUri, body, ct, Headers(null, idempotencyKey), GatewayJson.PaymentsOptions)
+            .ConfigureAwait(false);
+        if (!result.Success || result.Data is null)
+            throw new JsonException($"Gateway payments call failed: {result.ErrorCode} {result.ErrorMessage}".Trim());
+        return result.Data;
+    }
+
     private async Task<T> SendAsync<T>(
         HttpMethod method,
         string requestUri,
         object? body,
         CancellationToken ct,
-        Action<HttpRequestMessage>? configure = null)
+        Action<HttpRequestMessage>? configure = null,
+        JsonSerializerOptions? jsonOptions = null)
     {
+        jsonOptions ??= GatewayJson.Options;
         using var request = new HttpRequestMessage(method, requestUri);
         request.Headers.Accept.ParseAdd("application/json");
         configure?.Invoke(request);
 
         if (body is not null)
         {
-            var json = JsonSerializer.Serialize(body, GatewayJson.Options);
+            var json = JsonSerializer.Serialize(body, jsonOptions);
             request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         }
 
         using var response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        return await ReadSuccessAsync<T>(response, ct).ConfigureAwait(false);
+        return await ReadSuccessAsync<T>(response, ct, jsonOptions).ConfigureAwait(false);
     }
 
     private async Task<GatewayFileResponse> SendFileAsync(
@@ -454,11 +610,11 @@ public sealed class HashBaasGatewayClient
         await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
     }
 
-    private static async Task<T> ReadSuccessAsync<T>(HttpResponseMessage response, CancellationToken ct)
+    private static async Task<T> ReadSuccessAsync<T>(HttpResponseMessage response, CancellationToken ct, JsonSerializerOptions? jsonOptions = null)
     {
         await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
         var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        var result = JsonSerializer.Deserialize<T>(json, GatewayJson.Options);
+        var result = JsonSerializer.Deserialize<T>(json, jsonOptions ?? GatewayJson.Options);
         return result ?? throw new JsonException($"Gateway returned an empty or invalid {typeof(T).Name} response.");
     }
 
